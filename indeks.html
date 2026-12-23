@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Petualangan Pecahan Senilai</title>
+<style>
+:root{--blue:#0787b5;--navy:#17334d;--bg:#e9f7fa;--gold:#ffc94a}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:linear-gradient(135deg,#dff4ff,#fff5d8);color:var(--navy)}
+main{max-width:760px;margin:auto;padding:18px}.card{background:#fff;border-radius:24px;padding:24px;margin:16px 0;box-shadow:0 10px 28px #21445a18}
+h1{color:#087fa8;font-size:clamp(30px,7vw,46px);margin:12px 0}h2{margin-top:0}.muted{color:#5b7182;line-height:1.5}
+input,button{width:100%;padding:15px;border-radius:13px;font-size:17px;margin:7px 0;border:1px solid #bdc9d7}
+button{background:var(--blue);color:#fff;border:0;font-weight:bold;cursor:pointer}button.alt{background:#edf6fa;color:var(--navy);border:1px solid #cbdde5}
+button:disabled{opacity:.5}.hidden{display:none!important}.code{font-size:34px;letter-spacing:5px;font-weight:bold;color:#087fa8;text-align:center;padding:12px}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}.pill{display:inline-block;background:#e6f6fb;padding:7px 12px;border-radius:30px;font-size:13px}
+.qvisual{font-size:64px;text-align:center;padding:12px}.answers{display:grid;grid-template-columns:1fr 1fr;gap:10px}.answers button{background:#f0f8fb;color:var(--navy);border:2px solid #c8e2ed}.answers button:active{background:#d8f1fa}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #e5edf1}.rank{font-weight:bold;color:#087fa8}.notice{padding:12px;background:#fff7dc;border-radius:12px}
+</style>
+</head>
+<body><main>
+<section class="card" id="home">
+<div class="pill">MEDIA PEMBELAJARAN • KELAS IV SD</div>
+<h1>🍕 Petualangan Pecahan Senilai</h1>
+<p class="muted">Jawab 10 soal dan lihat peringkat yang diperbarui otomatis saat teman selesai bermain.</p>
+</section>
+<section class="card" id="entry">
+<h2>Masuk permainan</h2>
+<input id="studentName" placeholder="Nama siswa" maxlength="30">
+<input id="roomCode" placeholder="Kode ruang dari guru" maxlength="12" style="text-transform:uppercase">
+<button id="joinBtn">Masuk dan mulai</button>
+<hr style="border:0;border-top:1px solid #e6edf0;margin:22px 0">
+<h2>Area guru</h2>
+<p class="muted">Buat ruang baru. Bagikan kode yang muncul kepada seluruh siswa.</p>
+<button id="createBtn" class="alt">🎓 Buat Ruang Permainan</button>
+<div id="teacherResult" class="hidden">
+<p class="muted">Kode ruang untuk dibagikan:</p><div class="code" id="newCode"></div>
+<button id="copyCode" class="alt">Salin kode ruang</button>
+<p class="muted">Siswa dapat masuk melalui alamat game ini menggunakan kode tersebut.</p>
+</div>
+</section>
+<section class="card hidden" id="play">
+<div class="row"><span class="pill" id="playerLabel"></span><span class="pill" id="progress"></span></div>
+<h2 id="question"></h2><div class="qvisual" id="visual">🍕</div>
+<div class="answers" id="answers"></div>
+<p id="feedback" class="muted"></p>
+</section>
+<section class="card hidden" id="waiting">
+<h2>🎉 Jawaban selesai!</h2><p class="muted">Nilaimu sudah masuk. Peringkat akan berubah otomatis ketika teman-teman menyelesaikan permainan.</p>
+<h2 id="myScore"></h2>
+</section>
+<section class="card hidden" id="board">
+<div class="row"><h2>Papan Peringkat</h2><span class="pill" id="boardCode"></span></div>
+<p class="muted">Peringkat langsung diperbarui dari hasil siswa yang sudah selesai.</p>
+<table><thead><tr><th>Peringkat</th><th>Nama</th><th>Nilai</th><th>Status</th></tr></thead><tbody id="leaderboard"></tbody></table>
+</section>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+const firebaseConfig = {
+ apiKey:"AIzaSyCsf7rComVwGbXTV-1oZ-Nzxm7NMB1Lj4A",
+ authDomain:"petualangan-pecahan-senilai.firebaseapp.com",
+ projectId:"petualangan-pecahan-senilai",
+ storageBucket:"petualangan-pecahan-senilai.firebasestorage.app",
+ messagingSenderId:"527879233011",
+ appId:"1:527879233011:web:80dda6badc1153f0374686"
+};
+const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
+const $=id=>document.getElementById(id);
+let uid=null, room=null, name="", score=0, index=0, unsubscribe=null;
+const questions=[
+ {q:"Ibu memotong pizza menjadi 2 bagian sama besar. Jika 1 bagian diambil, pecahannya adalah ...",v:"🍕",a:["1/2","1/3","2/3","2/4"],c:0},
+ {q:"Pecahan yang senilai dengan 1/2 adalah ...",v:"🍫",a:["1/3","2/4","2/5","3/4"],c:1},
+ {q:"Satu roti dibagi menjadi 4 bagian sama besar. Dua bagian ditulis ...",v:"🍞",a:["1/4","2/4","3/4","4/4"],c:1},
+ {q:"Pecahan 2/4 senilai dengan ...",v:"🍕",a:["1/2","1/3","2/3","3/4"],c:0},
+ {q:"Jika pembilang dan penyebut 1/3 dikalikan 2, hasilnya ...",v:"🍰",a:["2/3","1/6","2/6","3/6"],c:2},
+ {q:"Pecahan yang senilai dengan 3/6 adalah ...",v:"🍉",a:["1/2","1/3","2/3","3/4"],c:0},
+ {q:"Lengkapi: 2/3 = .../6",v:"🧁",a:["2","3","4","5"],c:2},
+ {q:"Pecahan 4/8 senilai dengan ...",v:"🍪",a:["1/4","1/2","2/3","3/4"],c:1},
+ {q:"3/4 dikalikan pembilang dan penyebut dengan 2 menjadi ...",v:"🥧",a:["5/8","6/8","3/8","6/7"],c:1},
+ {q:"Manakah pasangan pecahan senilai?",v:"🍓",a:["1/2 dan 2/4","1/2 dan 2/3","1/3 dan 2/5","2/3 dan 3/4"],c:0}
+];
+async function ensureAuth(){if(!auth.currentUser) await signInAnonymously(auth);uid=auth.currentUser.uid}
+function show(id){["entry","play","waiting","board"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
+function makeCode(){return "PES"+Math.random().toString(36).slice(2,6).toUpperCase()}
+async function createRoom(){
+ try{await ensureAuth();const code=makeCode();await setDoc(doc(db,"rooms",code),{createdAt:serverTimestamp(),active:true,createdBy:uid});
+ $("newCode").textContent=code;$("teacherResult").classList.remove("hidden");$("boardCode").textContent=code;room=code;listenBoard(code);}
+ catch(e){alert("Belum berhasil membuat ruang: "+e.message)}
+}
+$("createBtn").onclick=createRoom;
+$("copyCode").onclick=async()=>{try{await navigator.clipboard.writeText($("newCode").textContent);$("copyCode").textContent="Kode tersalin ✓"}catch(e){alert("Kode: "+$("newCode").textContent)}};
+$("joinBtn").onclick=async()=>{
+ name=$("studentName").value.trim();room=$("roomCode").value.trim().toUpperCase();
+ if(!name||!room){alert("Isi nama dan kode ruang terlebih dahulu.");return}
+ try{await ensureAuth();const r=await getDoc(doc(db,"rooms",room));if(!r.exists()){alert("Kode ruang tidak ditemukan. Minta kode kepada guru.");return}
+ await setDoc(doc(db,"rooms",room,"players",uid),{name,score:0,completed:false,joinedAt:serverTimestamp()});
+ $("playerLabel").textContent=name;$("boardCode").textContent=room;listenBoard(room);show("play");renderQuestion();
+ }catch(e){alert("Gagal masuk: "+e.message)}
+};
+function listenBoard(code){
+ if(unsubscribe)unsubscribe();
+ unsubscribe=onSnapshot(collection(db,"rooms",code,"players"),snap=>{
+ let rows=snap.docs.map(d=>d.data()).sort((a,b)=>(b.completed?1:0)-(a.completed?1:0)||((b.score||0)-(a.score||0))||((a.name||"").localeCompare(b.name||"")));
+ $("leaderboard").innerHTML=rows.map((p,i)=>`<tr><td class="rank">${p.completed?("#"+(rows.slice(0,i).filter(x=>x.completed).length+1)):"—"}</td><td>${escapeHtml(p.name||"Siswa")}</td><td>${p.completed?(p.score||0):"—"}</td><td>${p.completed?"Selesai":"Sedang bermain"}</td></tr>`).join("");
+ $("board").classList.remove("hidden");
+ });
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function renderQuestion(){
+ const q=questions[index];$("progress").textContent=`Soal ${index+1} dari 10`;$("question").textContent=q.q;$("visual").textContent=q.v;$("feedback").textContent="";
+ $("answers").innerHTML="";
+ q.a.forEach((a,i)=>{const b=document.createElement("button");b.textContent=a;b.onclick=()=>answer(i);$("answers").appendChild(b)});
+}
+async function answer(choice){
+ const q=questions[index];document.querySelectorAll("#answers button").forEach(b=>b.disabled=true);
+ if(choice===q.c){score+=10;$("feedback").textContent="Hebat! Jawabanmu benar. ⭐"}else{$("feedback").textContent="Belum tepat. Tetap semangat!"}
+ index++;
+ setTimeout(async()=>{
+  if(index<questions.length)renderQuestion();
+  else{
+   await setDoc(doc(db,"rooms",room,"players",uid),{name,score,completed:true,finishedAt:serverTimestamp()},{merge:true});
+   $("myScore").textContent=`Nilaimu: ${score}`;show("waiting");$("board").classList.remove("hidden");
+  }
+ },650);
+}
+</script>
+</body></html>
